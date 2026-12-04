@@ -78,10 +78,10 @@ describe('Revisão das operações locais', () => {
     expect(element.querySelector('[role=alert]')).toBeNull();
   });
   it('conferir autorização mantém "Cancelar" e o botão principal', async () => {
-    const element = await render({ action: 'Confirmar conferência' });
+    const element = await render({ action: 'Conferir e aprovar' });
     expect(buttons(element)).toEqual([
       { name: 'Cancelar', className: 'btn op-secondary' },
-      { name: 'Confirmar conferência', className: 'btn op-primary' },
+      { name: 'Conferir e aprovar', className: 'btn op-primary' },
     ]);
   });
   it('registrar volta no horário mostra só a orientação de ver o residente', async () => {

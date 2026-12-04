@@ -199,7 +199,7 @@ import { ExitDetailLocalComponent } from './exit-detail-local.component';
                               type="button"
                               (click)="confirmAuthorization(exit)"
                             >
-                              Conferir autorização
+                              Conferir e aprovar
                             </button>
                           } @else {
                             <button
@@ -373,19 +373,21 @@ export class ExitDetailComponent {
       this.success.set('Arquivo simulado recebido. Nenhuma mensagem real foi enviada.');
     else this.error.set('A ação não pôde ser registrada. Revise a situação da solicitação.');
   }
+  /** Conferir e aprovar: dois registros em ordem, como no acesso por conta (long-exit-confer-and-approve, D5). */
   confirmAuthorization(item: ExitRequest): void {
     if (!this.session.hasRole('supervisor')) return;
     this.review(
       {
-        title: 'Conferir autorização recebida',
-        action: 'Confirmar conferência',
+        title: 'Conferir a autorização e aprovar a saída',
+        action: 'Conferir e aprovar',
         mode: 'simple',
         warning:
-          'Ao confirmar, você declara ter conferido responsável, documento e revisão. Simulação sem validade jurídica.',
+          'Ao confirmar, você declara ter conferido responsável, documento e revisão e aprova a saída. Aprovar não registra a saída. Simulação sem validade jurídica.',
         lines: this.summary(item),
       },
-      () => this.service.confirmAuthorization(item.id),
-      'Autorização conferida na demonstração. A aprovação continua sendo uma decisão separada.',
+      () =>
+        this.service.confirmAuthorization(item.id) && this.service.decideExit(item.id, 'approve'),
+      'Autorização conferida e saída aprovada na demonstração.',
     );
   }
   resend(item: ExitRequest): void {

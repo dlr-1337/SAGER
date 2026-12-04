@@ -1173,12 +1173,9 @@ export class HomePage {
               <ol>
                 <li>
                   <strong>Autorização do responsável.</strong> Abra o arquivo com Baixar arquivo. Se
-                  for a autorização certa, clique em Confirmar conferência; se não, em Recusar
-                  arquivo. Recebeu por outro meio? Use Anexar arquivo.
-                </li>
-                <li>
-                  <strong>Decisão.</strong> Clique em Aprovar saída ou em Rejeitar. Aprovar não
-                  registra a saída.
+                  for a autorização certa, clique em Conferir e aprovar; se não, em Recusar
+                  arquivo. Recebeu por outro meio? Use Anexar arquivo. Aprovar não registra a
+                  saída.
                 </li>
                 <li>
                   <strong>Saída.</strong> A partir do horário pedido, quando o residente se
