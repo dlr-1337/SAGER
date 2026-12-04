@@ -818,13 +818,14 @@ test('resultado incerto bloqueia reenvio; reenvio com limite e conflito congela 
   });
 });
 
-test('arquivo recebido não aprova; conferência registra quem e quando e libera a decisão separada', async ({
+test('arquivo recebido não aprova; "Conferir e aprovar" grava a conferência e depois a aprovação', async ({
   page,
 }) => {
   const exit = exitFixture();
   exit.authorizationFiles = [candidate()];
   const state = await mockApi(page, { exits: [exit], signedMediaType: 'image/png' });
   await page.goto(`/saidas/longas/${exitId}`);
+  await expect(page.getByText('Passo 1 de 3', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aprovar saída' })).toHaveCount(0);
   await expect(
     page.locator('.long-files').getByText('Aguardando conferência', { exact: true }),
@@ -834,26 +835,42 @@ test('arquivo recebido não aprova; conferência registra quem e quando e libera
     'naturalWidth',
     1,
   );
-  await page.getByRole('button', { name: /Confirmar conferência do arquivo/ }).click();
+  await page.getByRole('button', { name: /Conferir e aprovar o arquivo/ }).click();
   const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('heading', { name: 'Conferir a autorização e aprovar a saída' }),
+  ).toBeVisible();
   await expect(dialog.getByText('00000000', { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirmar conferência' }).click();
+  await expect(dialog.getByText('Aprovar não registra a saída', { exact: false })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Conferir e aprovar' }).click();
   await expect(dialog.getByText('Marque a declaração para continuar.')).toBeVisible();
   expect(state.writes).toHaveLength(0);
   await dialog
     .getByLabel(/Declaro que conferi o responsável e o documento com o código 00000000/)
     .check();
-  await dialog.getByRole('button', { name: 'Confirmar conferência' }).click();
+  await dialog.getByRole('button', { name: 'Conferir e aprovar' }).click();
   await expect(
-    page.getByText('Autorização conferida. A aprovação', { exact: false }),
+    page.getByText('Autorização conferida e saída aprovada.', { exact: true }),
   ).toBeVisible();
-  expect(state.writes[0].path).toBe(
+  // Dois atos, na ordem: a conferência e, com a versão nova, a aprovação.
+  expect(state.writes.map((write) => write.path)).toEqual([
     `/api/v1/saidas-longas/${exitId}/autorizacao/arquivos/${fileId}/conferencia`,
-  );
+    `/api/v1/saidas-longas/${exitId}/decisao`,
+  ]);
   expect(state.writes[0].body).toEqual({ version: 0, confirmed: true });
-  expect(exit.status).toBe('AGUARDANDO_ANALISE');
-  await expect(page.getByRole('heading', { name: 'Decisão' })).toBeFocused();
+  expect(state.writes[1].body).toEqual({
+    version: 1,
+    decision: 'APPROVE',
+    documentVersionId: documentId,
+  });
+  expect(exit.status).toBe('APROVADA');
+  expect(exit.actualDepartureAt).toBeNull();
+  await expect(page.getByRole('heading', { name: 'Saída', exact: true })).toBeFocused();
+  await expect(page.getByText('Passo 2 de 3', { exact: true })).toBeVisible();
   await page.getByText('Mais detalhes', { exact: true }).click();
+  const history = page.locator('.op-timeline');
+  await expect(history.getByText('Autorização conferida por servidor')).toBeVisible();
+  await expect(history.getByText('Pedido aprovado')).toBeVisible();
   await expect(page.getByText('Ana Supervisora', { exact: true })).toBeVisible();
   await expect(page.getByText(/Conferido em .* por Ana Supervisora/)).toBeVisible();
   await expect(page.getByText(supervisorAccount)).toHaveCount(0);
@@ -863,16 +880,6 @@ test('arquivo recebido não aprova; conferência registra quem e quando e libera
   expect((await downloading).suggestedFilename()).toBe(
     `sager-saida-longa-${documentId}-autorizacao.png`,
   );
-  await page.getByRole('button', { name: 'Aprovar saída', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Confirmar aprovação' }).click();
-  await expect(page.getByText('Aprovação registrada.', { exact: true })).toBeVisible();
-  expect(state.writes[1].body).toEqual({
-    version: 1,
-    decision: 'APPROVE',
-    documentVersionId: documentId,
-  });
-  expect(exit.status).toBe('APROVADA');
-  expect(exit.actualDepartureAt).toBeNull();
 });
 
 test('remetente divergente exige justificativa; recusa mantém o pedido aguardando autorização', async ({
@@ -905,22 +912,28 @@ test('remetente divergente exige justificativa; recusa mantém o pedido aguardan
   expect(state.writes[0].body).toEqual({ version: 0, comment: 'Foto ilegível do documento' });
   await expect(page.getByRole('button', { name: 'Aprovar saída' })).toHaveCount(0);
   await expect(page.getByText('O telefone de origem é diferente', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: /Confirmar conferência do arquivo/ }).click();
+  await page.getByRole('button', { name: /Conferir e aprovar o arquivo/ }).click();
   await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: 'Confirmar conferência' }).click();
+  await dialog.getByRole('button', { name: 'Conferir e aprovar' }).click();
   await expect(dialog.getByText('Informe uma justificativa', { exact: false })).toBeVisible();
   expect(state.writes).toHaveLength(1);
   await dialog
     .getByLabel('Justificativa', { exact: true })
     .fill('Responsável confirmou por telefone que usou outro aparelho');
-  await dialog.getByRole('button', { name: 'Confirmar conferência' }).click();
+  await dialog.getByRole('button', { name: 'Conferir e aprovar' }).click();
   await expect(
-    page.getByText('Autorização conferida. A aprovação', { exact: false }),
+    page.getByText('Autorização conferida e saída aprovada.', { exact: true }),
   ).toBeVisible();
+  // A justificativa do telefone vai para a conferência; a aprovação sai sem comentário.
   expect(state.writes[1].body).toEqual({
     version: 1,
     confirmed: true,
     justification: 'Responsável confirmou por telefone que usou outro aparelho',
+  });
+  expect(state.writes[2].body).toEqual({
+    version: 2,
+    decision: 'APPROVE',
+    documentVersionId: documentId,
   });
 });
 
@@ -1029,7 +1042,7 @@ test('saída longa a 320px tem leitura acessível, arquivos privados e restriç�
     true,
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole('button', { name: /Confirmar conferência do arquivo/ }).click();
+  await page.getByRole('button', { name: /Conferir e aprovar o arquivo/ }).click();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press('Escape');
   exit.authorizationFiles = [];
@@ -1063,7 +1076,7 @@ test('saída longa a 320px tem leitura acessível, arquivos privados e restriç�
   await expect(page.getByRole('button', { name: 'Aprovar saída' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Registrar saída' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Situação da autorização' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Confirmar conferência/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Conferir e aprovar/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Abrir conversa com o responsável' })).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
 });

@@ -40,25 +40,32 @@ test('acesso e painéis de cada perfil', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /Acesso não disponível/ })).toBeVisible();
 });
 
-test('aprovação longa bloqueada até a conferência simulada do arquivo recebido', async ({
+test('aprovação longa bloqueada até "Conferir e aprovar" o arquivo simulado recebido', async ({
   page,
 }) => {
   await page.goto('/saidas/S-1048');
-  await expect(page.getByRole('button', { name: 'Aprovar' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Aprovar', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Rejeitar' })).toBeEnabled();
   await page.getByRole('button', { name: 'Simular arquivo recebido' }).click();
   await expect(
     page.getByText('Arquivo simulado recebido.', { exact: false }).first(),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Aprovar' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Conferir autorização' }).click();
+  await expect(page.getByRole('button', { name: 'Aprovar', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Conferir e aprovar' }).click();
   const dialog = page.getByRole('dialog');
   await expect(
     dialog.getByText('Simulação sem validade jurídica.', { exact: false }),
   ).toBeVisible();
-  await dialog.getByRole('button', { name: 'Confirmar conferência' }).click();
+  await dialog.getByRole('button', { name: 'Conferir e aprovar' }).click();
   await expect(page.getByText('Simulada e conferida', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Aprovar' })).toBeEnabled();
+  // Conferir e aprovar grava os dois registros, nessa ordem, e a saída passa a aprovada.
+  const timeline = page.locator('.op-timeline');
+  await expect(timeline.getByText('Autorização conferida por supervisor')).toBeVisible();
+  await expect(timeline.getByText('Aprovada por supervisor')).toBeVisible();
+  await expect(
+    page.getByText('Autorização conferida e saída aprovada na demonstração.'),
+  ).toBeVisible();
+  await expect(page.getByText('Aprovada', { exact: true }).first()).toBeVisible();
 });
 
 test('saída longa pode ser rejeitada antes da conferência com 10 a 2.000 caracteres', async ({

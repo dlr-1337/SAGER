@@ -71,7 +71,17 @@ const exitError = (error: unknown): string =>
     ? error.message
     : operationsError(error);
 
-type LongExitStep = 'Autorização do responsável' | 'Decisão' | 'Saída' | 'Volta';
+type LongExitStep = 'Autorização do responsável' | 'Saída' | 'Volta';
+
+/** A conferência foi gravada e a aprovação, enviada depois dela, foi recusada (D3). */
+class ApprovalRefused extends Error {
+  constructor(
+    readonly conferred: LongExit,
+    readonly reason: unknown,
+  ) {
+    super('approval_refused');
+  }
+}
 
 @Component({
   standalone: true,
@@ -223,117 +233,123 @@ type LongExitStep = 'Autorização do responsável' | 'Decisão' | 'Saída' | 'V
               <h2 id="exit-step" tabindex="-1">{{ step() ?? 'Próximo passo' }}</h2>
               @switch (step()) {
                 @case ('Autorização do responsável') {
-                  @if (exit.deliveryUnconfirmed) {
-                    <p class="op-warning">
-                      O documento segue sem confirmação de entrega após 15 minutos. Fale com o
-                      responsável por outro canal e anexe aqui o arquivo recebido.
-                    </p>
-                  }
-                  @if (!exit.whatsappAvailable && exit.capabilities.canAttachAuthorization) {
-                    <p class="op-warning">
-                      O WhatsApp está indisponível. Fale com o responsável por outro canal e anexe
-                      aqui o arquivo recebido.
-                    </p>
-                  }
-                  @if (exit.signatureStatus === 'UNCERTAIN' || exit.messageStatus === 'UNCERTAIN') {
-                    <p class="op-warning">
-                      O envio ainda está sem confirmação. Confira no celular antes de reenviar.
-                    </p>
-                  } @else if (sendFailure(exit); as reason) {
-                    <p class="op-warning">{{ reason }}</p>
-                  }
-                  @if (exit.whatsappAvailable) {
-                    <a
-                      class="op-inline-link"
-                      routerLink="/conversas"
-                      [queryParams]="{ q: exit.guardianName }"
-                      >Abrir conversa com o responsável
-                      <span class="material-symbols-outlined" aria-hidden="true">forum</span></a
-                    >
-                  }
-                  @if (candidates().length) {
-                    <ul class="long-files">
-                      @for (file of candidates(); track file.id) {
-                        <ng-container *ngTemplateOutlet="fileItem; context: { $implicit: file }" />
-                      }
-                    </ul>
-                  } @else {
-                    @if (exit.whatsappAvailable) {
-                      <p>Aguardando o responsável enviar pelo WhatsApp.</p>
-                    }
-                    <details class="more-details">
-                      <summary>Outras opções</summary>
-                      <button
-                        class="btn op-secondary"
-                        type="button"
-                        [disabled]="locked() || !exit.capabilities.canResend"
-                        (click)="resend()"
-                      >
-                        Reenviar documento
-                      </button>
-                      <p class="op-help">
-                        Você ainda pode reenviar
-                        {{
-                          exit.remainingResends === 1 ? '1 vez' : exit.remainingResends + ' vezes'
-                        }}
-                        em 24 horas.
-                        @if (exit.resendAvailableAt) {
-                          Próximo reenvio possível:
-                          {{ formatTime(exit.resendAvailableAt) }}.
-                        }
+                  @if (exit.signatureStatus === 'VALID') {
+                    <!-- Conferida e ainda sem decisão: pedido antigo ou aprovação recusada (D4). -->
+                    @if (conference(exit); as binding) {
+                      <p>
+                        Autorização conferida em {{ formatTime(binding.verifiedAt) }} por
+                        {{ binding.verifiedByName ?? 'Supervisor' }}.
                       </p>
-                    </details>
-                  }
-                  @if (exit.capabilities.canAttachAuthorization) {
-                    <label class="field"
-                      >Anexar arquivo<input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
-                        aria-describedby="long-exit-attach-hint"
-                        [disabled]="locked()"
-                        (change)="attach($event)"
-                    /></label>
-                    <p class="op-help" id="long-exit-attach-hint">Foto ou PDF, até 10 MB.</p>
-                  }
-                  <div class="op-actions">
-                    <button
-                      class="btn-danger"
-                      type="button"
-                      [disabled]="locked() || !exit.capabilities.canReject"
-                      (click)="decide('REJECT')"
-                    >
-                      Rejeitar
-                    </button>
-                  </div>
-                }
-                @case ('Decisão') {
-                  @if (conference(exit); as binding) {
-                    <p>
-                      Autorização conferida em {{ formatTime(binding.verifiedAt) }} por
-                      {{ binding.verifiedByName ?? 'Supervisor' }}.
-                    </p>
+                    } @else {
+                      <p>Autorização conferida.</p>
+                    }
+                    <div class="op-actions">
+                      <button
+                        class="btn op-primary"
+                        type="button"
+                        [disabled]="locked() || !exit.capabilities.canApprove"
+                        (click)="decide('APPROVE')"
+                      >
+                        Aprovar saída</button
+                      ><button
+                        class="btn-danger"
+                        type="button"
+                        [disabled]="locked() || !exit.capabilities.canReject"
+                        (click)="decide('REJECT')"
+                      >
+                        Rejeitar
+                      </button>
+                    </div>
+                    @if (!exit.capabilities.canApprove) {
+                      <p class="op-help">Para aprovar, os documentos precisam estar disponíveis.</p>
+                    }
                   } @else {
-                    <p>Autorização conferida.</p>
-                  }
-                  <div class="op-actions">
-                    <button
-                      class="btn op-primary"
-                      type="button"
-                      [disabled]="locked() || !exit.capabilities.canApprove"
-                      (click)="decide('APPROVE')"
-                    >
-                      Aprovar saída</button
-                    ><button
-                      class="btn-danger"
-                      type="button"
-                      [disabled]="locked() || !exit.capabilities.canReject"
-                      (click)="decide('REJECT')"
-                    >
-                      Rejeitar
-                    </button>
-                  </div>
-                  @if (!exit.capabilities.canApprove) {
-                    <p class="op-help">Para aprovar, os documentos precisam estar disponíveis.</p>
+                    @if (exit.deliveryUnconfirmed) {
+                      <p class="op-warning">
+                        O documento segue sem confirmação de entrega após 15 minutos. Fale com o
+                        responsável por outro canal e anexe aqui o arquivo recebido.
+                      </p>
+                    }
+                    @if (!exit.whatsappAvailable && exit.capabilities.canAttachAuthorization) {
+                      <p class="op-warning">
+                        O WhatsApp está indisponível. Fale com o responsável por outro canal e anexe
+                        aqui o arquivo recebido.
+                      </p>
+                    }
+                    @if (
+                      exit.signatureStatus === 'UNCERTAIN' || exit.messageStatus === 'UNCERTAIN'
+                    ) {
+                      <p class="op-warning">
+                        O envio ainda está sem confirmação. Confira no celular antes de reenviar.
+                      </p>
+                    } @else if (sendFailure(exit); as reason) {
+                      <p class="op-warning">{{ reason }}</p>
+                    }
+                    @if (exit.whatsappAvailable) {
+                      <a
+                        class="op-inline-link"
+                        routerLink="/conversas"
+                        [queryParams]="{ q: exit.guardianName }"
+                        >Abrir conversa com o responsável
+                        <span class="material-symbols-outlined" aria-hidden="true">forum</span></a
+                      >
+                    }
+                    @if (candidates().length) {
+                      <ul class="long-files">
+                        @for (file of candidates(); track file.id) {
+                          <ng-container
+                            *ngTemplateOutlet="fileItem; context: { $implicit: file }"
+                          />
+                        }
+                      </ul>
+                    } @else {
+                      @if (exit.whatsappAvailable) {
+                        <p>Aguardando o responsável enviar pelo WhatsApp.</p>
+                      }
+                      <details class="more-details">
+                        <summary>Outras opções</summary>
+                        <button
+                          class="btn op-secondary"
+                          type="button"
+                          [disabled]="locked() || !exit.capabilities.canResend"
+                          (click)="resend()"
+                        >
+                          Reenviar documento
+                        </button>
+                        <p class="op-help">
+                          Você ainda pode reenviar
+                          {{
+                            exit.remainingResends === 1 ? '1 vez' : exit.remainingResends + ' vezes'
+                          }}
+                          em 24 horas.
+                          @if (exit.resendAvailableAt) {
+                            Próximo reenvio possível:
+                            {{ formatTime(exit.resendAvailableAt) }}.
+                          }
+                        </p>
+                      </details>
+                    }
+                    @if (exit.capabilities.canAttachAuthorization) {
+                      <label class="field"
+                        >Anexar arquivo<input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+                          aria-describedby="long-exit-attach-hint"
+                          [disabled]="locked()"
+                          (change)="attach($event)"
+                      /></label>
+                      <p class="op-help" id="long-exit-attach-hint">Foto ou PDF, até 10 MB.</p>
+                    }
+                    <div class="op-actions">
+                      <button
+                        class="btn-danger"
+                        type="button"
+                        [disabled]="locked() || !exit.capabilities.canReject"
+                        (click)="decide('REJECT')"
+                      >
+                        Rejeitar
+                      </button>
+                    </div>
                   }
                 }
                 @case ('Saída') {
@@ -759,12 +775,12 @@ type LongExitStep = 'Autorização do responsável' | 'Decisão' | 'Saída' | 'V
                 class="btn op-primary"
                 type="button"
                 [attr.aria-label]="
-                  'Confirmar conferência do arquivo recebido em ' + formatTime(file.receivedAt)
+                  'Conferir e aprovar o arquivo recebido em ' + formatTime(file.receivedAt)
                 "
                 [disabled]="locked()"
-                (click)="confirmFile(file)"
+                (click)="conferAndApprove(file)"
               >
-                Confirmar conferência</button
+                Conferir e aprovar</button
               ><button
                 class="btn-danger"
                 type="button"
@@ -877,13 +893,13 @@ export class LongExitDetailComponent {
   /** Só o próximo passo, pela situação do pedido (simple-screens, design D11). */
   readonly step = computed<LongExitStep | null>(() => {
     const exit = this.item();
-    if (exit?.status === 'AGUARDANDO_ANALISE')
-      return exit.signatureStatus === 'VALID' ? 'Decisão' : 'Autorização do responsável';
+    // Conferir e aprovar é um passo só; o pedido conferido sem decisão fica nele (D4).
+    if (exit?.status === 'AGUARDANDO_ANALISE') return 'Autorização do responsável';
     if (exit?.status === 'APROVADA') return 'Saída';
     return exit?.status === 'EM_ANDAMENTO' ? 'Volta' : null;
   });
   /** O passo "Saída" vale para toda saída aprovada (exit-departure-in-person, D3). */
-  readonly steps: LongExitStep[] = ['Autorização do responsável', 'Decisão', 'Saída', 'Volta'];
+  readonly steps: LongExitStep[] = ['Autorização do responsável', 'Saída', 'Volta'];
   readonly leavesNow = leavesNow;
   readonly departureStepText = departureStepText;
   readonly residentDepartureText = residentDepartureText;
@@ -1005,17 +1021,24 @@ export class LongExitDetailComponent {
   previewFailed(fileId: string): void {
     this.brokenPreviews.update((broken) => new Set(broken).add(fileId));
   }
-  confirmFile(file: AuthorizationFile): void {
+  /**
+   * Um diálogo, dois atos gravados em ordem: a conferência e, depois dela, a aprovação
+   * (long-exit-confer-and-approve, D1 e D2). A justificativa do telefone divergente vai para a
+   * conferência; sem divergência, o comentário opcional vai para a aprovação.
+   */
+  conferAndApprove(file: AuthorizationFile): void {
     const exit = this.item();
     const revision = exit?.currentDocument;
     if (!exit || !revision || !this.canDecideFile(exit, file) || this.busy() || this.conflict())
       return;
     const code = documentShortCode(revision.documentVersionId);
+    const divergent = file.senderDivergent;
     this.review(
       {
-        title: 'Conferir autorização recebida',
-        action: 'Confirmar conferência',
-        warning: file.senderDivergent
+        title: 'Conferir a autorização e aprovar a saída',
+        action: 'Conferir e aprovar',
+        note: approvalNote,
+        warning: divergent
           ? 'O telefone de origem é diferente do cadastrado para o responsável. Justifique por que o arquivo é aceito.'
           : undefined,
         lines: [
@@ -1025,13 +1048,27 @@ export class LongExitDetailComponent {
           { label: 'Arquivo', value: this.mediaLabel(file.mediaType) },
           { label: 'Origem', value: this.originLabel(file) },
           { label: 'Recebido em', value: formatOperationsTime(file.receivedAt) },
+          { label: 'Saída pedida', value: formatOperationsTime(exit.requestedDepartureAt) },
+          { label: 'Retorno previsto', value: formatOperationsTime(exit.expectedReturnAt) },
         ],
-        requireReason: file.senderDivergent,
+        requireReason: divergent,
+        comment: !divergent,
         requireConfirmation: true,
         confirmationLabel: `Declaro que conferi o responsável e o documento com o código ${code}.`,
       },
-      (result) => this.api.confirmAuthorization(exit, file.id, result.reason),
-      'Autorização conferida. A aprovação continua sendo uma decisão separada.',
+      async (result) => {
+        const conferred = await this.api.confirmAuthorization(
+          exit,
+          file.id,
+          divergent ? result.reason : '',
+        );
+        try {
+          return await this.api.decide(conferred, 'APPROVE', divergent ? '' : result.reason);
+        } catch (error) {
+          throw new ApprovalRefused(conferred, error);
+        }
+      },
+      'Autorização conferida e saída aprovada.',
     );
   }
   refuseFile(file: AuthorizationFile): void {
@@ -1304,21 +1341,36 @@ export class LongExitDetailComponent {
       this.success.set(typeof message === 'string' ? message : message(exit));
       // Espera a lista sem vínculo: "Vincular a este pedido" só some quando ela volta.
       await this.loadUnlinked(exit);
-      // O botão clicado sumiu (com o passo, o arquivo recusado ou o vinculado): o foco vai ao
-      // título do passo, e não fica perdido no topo da página.
-      afterNextRender(
-        () => {
-          const active = document.activeElement;
-          if (this.step() !== step || !active?.isConnected || active === document.body)
-            document.getElementById('exit-step')?.focus();
-        },
-        { injector: this.injector },
-      );
+      this.focusStep(step);
     } catch (error) {
-      this.error.set(exitError(error));
-      if (freezesActions(error)) this.conflict.set(true);
+      if (error instanceof ApprovalRefused) {
+        // A conferência ficou gravada: mostra o pedido conferido e as ações do passo (D3).
+        this.item.set(error.conferred);
+        this.error.set(
+          `Autorização conferida, mas a saída não foi aprovada: ${exitError(error.reason)}`,
+        );
+        if (freezesActions(error.reason)) this.conflict.set(true);
+        this.focusStep(step);
+      } else {
+        this.error.set(exitError(error));
+        if (freezesActions(error)) this.conflict.set(true);
+      }
     } finally {
       this.busy.set(false);
     }
+  }
+  /**
+   * O botão clicado sumiu (com o passo, o arquivo conferido, recusado ou vinculado): o foco vai ao
+   * título do passo, e não fica perdido no topo da página.
+   */
+  private focusStep(before: LongExitStep | null): void {
+    afterNextRender(
+      () => {
+        const active = document.activeElement;
+        if (this.step() !== before || !active?.isConnected || active === document.body)
+          document.getElementById('exit-step')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 }
