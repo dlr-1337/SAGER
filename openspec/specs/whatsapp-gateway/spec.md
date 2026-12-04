@@ -88,7 +88,7 @@ O sistema SHALL baixar a mídia recebida para armazenamento privado próprio com
 
 ### Requirement: Estado da conexão
 
-O sistema SHALL mostrar a supervisores o estado da sessão, o QR de vinculação e o motivo de queda, considerando também o tempo sem eventos, e MUST registrar em auditoria o início da vinculação e o encerramento da sessão.
+O sistema SHALL mostrar a supervisores o estado da sessão, o QR de vinculação e o motivo de queda, considerando também o tempo sem eventos, e SHALL permitir que o supervisor desconecte o número. Desconectar MUST tirar o SAGER dos aparelhos conectados, deixar a sessão parada até um novo QR e manter as conversas gravadas. O sistema MUST registrar em auditoria o início da vinculação, a desconexão e o encerramento da sessão.
 
 #### Scenario: Sessão aguardando vinculação
 
@@ -123,6 +123,32 @@ O sistema SHALL mostrar a supervisores o estado da sessão, o QR de vinculação
 
 - **WHEN** um usuário que não é supervisor pede o QR
 - **THEN** o sistema recusa com 403
+
+#### Scenario: Desconectar o número
+
+- **GIVEN** uma sessão em WORKING
+- **WHEN** o supervisor confirma "Desconectar"
+- **THEN** o gateway desfaz a vinculação e para a sessão
+- **AND** a tela mostra a sessão parada, sem horário de vínculo, com "Iniciar sessão"
+- **AND** a auditoria registra a desconexão com o supervisor como autor, uma vez
+
+#### Scenario: Desconexão mantém o histórico
+
+- **GIVEN** conversas e arquivos de autorização gravados
+- **WHEN** o supervisor desconecta o número
+- **THEN** as conversas e os arquivos continuam gravados
+- **AND** a reconciliação não busca mensagens até um novo QR ser lido
+
+#### Scenario: Desconectar sem perfil
+
+- **WHEN** um gestor ou residente pede para desconectar o número
+- **THEN** o sistema recusa com 403 e nada é enviado ao gateway
+
+#### Scenario: Gateway fora do ar ao desconectar
+
+- **GIVEN** um gateway que não responde
+- **WHEN** o supervisor pede para desconectar o número
+- **THEN** o sistema responde 503 com `gateway_unreachable` e não registra a desconexão
 
 ### Requirement: Reconciliação de mensagens perdidas
 

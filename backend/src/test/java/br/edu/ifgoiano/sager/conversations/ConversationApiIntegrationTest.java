@@ -177,6 +177,7 @@ class ConversationApiIntegrationTest {
                         403,
                         "forbidden");
                 error(post(c, "/api/v1/conversas/sessao/inicio", Map.of()), 403, "forbidden");
+                error(post(c, "/api/v1/conversas/sessao/desconexao", Map.of()), 403, "forbidden");
                 error(
                         post(
                                 c,
@@ -187,6 +188,9 @@ class ConversationApiIntegrationTest {
             }
         }
         assertThat(GATEWAY.posts()).isEmpty();
+        assertThat(GATEWAY.calls)
+                .extracting(Call::path)
+                .noneMatch(p -> p.endsWith("/logout") || p.endsWith("/stop"));
     }
 
     @Test
@@ -855,6 +859,55 @@ class ConversationApiIntegrationTest {
     }
 
     @Test
+    void disconnectStopsTheSessionClearsTheLinkKeepsHistoryAndAuditsOnce() throws Exception {
+        receive(CHAT, "guardada antes de desconectar", null, null, null);
+        run();
+        String ended = "resource='WHATSAPP_SESSION' AND action='END'";
+        long endings = count("sager_audit_event", ended);
+        try (HttpClient c = login("supervisor")) {
+            // A gateway that does not answer changes nothing and leaves no audit.
+            GATEWAY.disconnectStatus = 503;
+            error(post(c, "/api/v1/conversas/sessao/desconexao", Map.of()), 503, "gateway_unreachable");
+            assertThat(count("sager_whatsapp_session", "status='WORKING' AND linked_at IS NOT NULL"))
+                    .isEqualTo(1);
+            assertThat(count("sager_audit_event", ended)).isEqualTo(endings);
+
+            GATEWAY.disconnectStatus = 200;
+            GATEWAY.calls.clear();
+            clock.value = START.plusSeconds(60);
+            JsonNode session = ok(post(c, "/api/v1/conversas/sessao/desconexao", Map.of()));
+            assertThat(session.path("status").asString()).isEqualTo("STOPPED");
+            assertThat(session.path("linkedAt").isNull()).isTrue();
+            assertThat(session.path("canSend").asBoolean()).isFalse();
+            assertThat(GATEWAY.calls)
+                    .extracting(Call::path)
+                    .filteredOn(p -> p.endsWith("/logout") || p.endsWith("/stop"))
+                    .containsExactly("/api/sessions/default/logout", "/api/sessions/default/stop");
+            assertThat(count("sager_whatsapp_session", "status='STOPPED' AND linked_at IS NULL"))
+                    .isEqualTo(1);
+            assertThat(
+                            count(
+                                    "sager_audit_event",
+                                    ended + " AND actor_id IS NOT NULL AND changed_fields @> ARRAY['ended']"))
+                    .isEqualTo(1);
+
+            // The next poll and a delayed WORKING event neither audit again nor reopen the link.
+            GATEWAY.calls.clear();
+            integration.reconcileOnce();
+            clock.value = START.plusSeconds(30);
+            session("WORKING");
+            clock.value = START.plusSeconds(90);
+            run();
+            assertThat(count("sager_audit_event", ended)).isEqualTo(endings + 1);
+            assertThat(count("sager_whatsapp_session", "status='STOPPED' AND linked_at IS NULL"))
+                    .isEqualTo(1);
+            assertThat(GATEWAY.calls).extracting(Call::path).noneMatch(p -> p.contains("/messages"));
+            assertThat(count("sager_whatsapp_message", "true")).isEqualTo(1);
+            assertThat(ok(get(c, "/api/v1/conversas")).path("items")).hasSize(1);
+        }
+    }
+
+    @Test
     void sessionRoutesReportStateStartTheSessionAndAuditTheQr() throws Exception {
         try (HttpClient c = login("supervisor")) {
             long reads = count("sager_audit_event", "resource='WHATSAPP_SESSION' AND action='READ'");
@@ -1326,6 +1379,7 @@ class ConversationApiIntegrationTest {
         volatile int fileStatus = 200;
         volatile int qrStatus = 200;
         volatile int sessionStatus = 200;
+        volatile int disconnectStatus = 200;
         volatile int checkStatus = 200;
         volatile boolean numberExists = true;
         volatile String status = "WORKING";
@@ -1358,6 +1412,10 @@ class ConversationApiIntegrationTest {
                                     numberExists
                                             ? Map.of("numberExists", true, "chatId", phone + "@c.us")
                                             : Map.of("numberExists", false);
+                        } else if (path.endsWith("/logout") || path.endsWith("/stop")) {
+                            code = disconnectStatus;
+                            if (code == 200) status = path.endsWith("/stop") ? "STOPPED" : "SCAN_QR_CODE";
+                            result = Map.of("name", "default", "status", status);
                         } else if (path.endsWith("/start")) {
                             result = Map.of("name", "default", "status", "STARTING");
                         } else if (path.equals("/api/sessions/default")) {
@@ -1409,6 +1467,7 @@ class ConversationApiIntegrationTest {
             fileStatus = 200;
             qrStatus = 200;
             sessionStatus = 200;
+            disconnectStatus = 200;
             numberExists = true;
             status = "WORKING";
         }

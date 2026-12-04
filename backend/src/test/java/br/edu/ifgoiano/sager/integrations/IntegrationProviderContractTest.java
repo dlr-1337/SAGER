@@ -199,6 +199,23 @@ class IntegrationProviderContractTest {
     }
 
     @Test
+    void disconnectLogsOutBeforeStoppingAndToleratesAMissingSession() {
+        gateway.disconnectSession();
+        assertThat(seen)
+                .extracting(s -> s.method() + " " + s.uri())
+                .containsExactly(
+                        "POST /api/sessions/default/logout", "POST /api/sessions/default/stop");
+        assertThat(seen).allSatisfy(s -> assertThat(s.key()).isEqualTo(KEY));
+        seen.clear();
+        status = 404;
+        gateway.disconnectSession();
+        assertThat(seen).extracting(Seen::uri).containsExactly("/api/sessions/default/logout");
+        status = 503;
+        assertThat(failure(gateway::disconnectSession).kind())
+                .isEqualTo(ProviderFailure.Kind.UNCERTAIN);
+    }
+
+    @Test
     void recentMessagesFilterTheQueryAndSkipBadItems() {
         reply =
                 "[{\"id\":\"false_5562999990000@c.us_A\",\"timestamp\":1790000000,\"from\":\"5562999990000@c.us\","
