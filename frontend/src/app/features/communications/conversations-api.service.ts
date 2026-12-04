@@ -196,6 +196,9 @@ export class ConversationsApiService {
   async startSession(): Promise<SessionView> {
     return this.write(`${base}/sessao/inicio`, undefined, isSession);
   }
+  async disconnectSession(): Promise<SessionView> {
+    return this.write(`${base}/sessao/desconexao`, undefined, isSession);
+  }
   qrUrl(revision: number): string {
     return `${base}/sessao/qr?v=${revision}`;
   }
