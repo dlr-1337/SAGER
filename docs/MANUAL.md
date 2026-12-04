@@ -49,8 +49,8 @@ O gestor não opera chamada noturna, saídas, disciplina nem avisos.
    - **Volta:** quando o residente chegar, **Registrar volta**. Passou da hora? A saída aparece como **Atrasada**, em vermelho, no topo da lista, e o sistema abre uma notificação de ocorrência.
 
    A saída longa mostra só o passo da vez:
-   - **Autorização do responsável:** abra o arquivo com **Baixar arquivo** e clique em **Confirmar conferência** ou **Recusar arquivo**. Recebeu por outro meio? Use **Anexar arquivo**. A rejeição, com motivo, pode vir antes da conferência.
-   - **Decisão:** **Aprovar saída** ou **Rejeitar**. Aprovar é um passo separado da conferência e não registra a saída. Mensagem enviada ou arquivo recebido não aprova nada.
+   - **Autorização do responsável:** abra o arquivo com **Baixar arquivo**. Se for a autorização certa, clique em **Conferir e aprovar**, marque a declaração de que conferiu o responsável e o documento e confirme. O sistema grava a conferência e, logo depois, a aprovação, como dois registros no histórico. Aprovar não registra a saída. Arquivo errado? **Recusar arquivo**. Recebeu por outro meio? Use **Anexar arquivo**. A rejeição, com motivo, pode vir antes da conferência. Mensagem enviada ou arquivo recebido não aprova nada.
+   - Se a aprovação for recusada depois da conferência (por exemplo, responsável que deixou de ser elegível), a autorização continua conferida e o mesmo passo mostra o motivo, **Aprovar saída** e **Rejeitar**.
    - **Saída:** a partir do horário pedido, quando o residente se apresentar, **Registrar saída**. Se a saída não for registrada até o fim do prazo, o pedido aprovado expira.
    - **Volta:** quando o residente chegar, **Registrar volta**. Passou da hora, a saída também aparece como **Atrasada**.
 
