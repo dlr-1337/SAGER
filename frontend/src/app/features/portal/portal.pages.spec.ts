@@ -309,7 +309,6 @@ describe('HelpPage', () => {
       );
     expect(steps('.long-exit-steps')).toEqual([
       'Autorização do responsável.',
-      'Decisão.',
       'Saída.',
       'Volta.',
     ]);
@@ -317,7 +316,7 @@ describe('HelpPage', () => {
     const longExit = page.querySelector('.long-exit-steps')!.textContent!;
     for (const name of [
       'Baixar arquivo',
-      'Confirmar conferência',
+      'Conferir e aprovar',
       'Recusar arquivo',
       'Anexar arquivo',
       'Registrar saída',

@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DemoSessionService } from '../../core/demo-session.service';
 import { LongExitApiService } from './long-exit-api.service';
+import { OperationsApiError } from './operations-local-api.service';
 import { LongExitDetailComponent } from './long-exit-detail.component';
 import {
   AuthorizationBinding,
@@ -213,7 +214,7 @@ describe('Detalhe da saída longa em passos', () => {
   it('sem arquivo recebido: aguarda o responsável, com "Anexar arquivo" à vista e "Rejeitar" em vermelho', async () => {
     const fixture = await create();
     expect(heading(fixture)).toBe('Autorização do responsável');
-    expect(step(fixture).textContent).toContain('Passo 1 de 4');
+    expect(step(fixture).textContent).toContain('Passo 1 de 3');
     expect(step(fixture).textContent).toContain('Aguardando o responsável enviar pelo WhatsApp.');
     expect(step(fixture).querySelector('input[type=file]')?.closest('details')).toBeNull();
     expect(step(fixture).querySelector('label')?.textContent).toContain('Anexar arquivo');
@@ -235,12 +236,12 @@ describe('Detalhe da saída longa em passos', () => {
     expect(input.closest('details')).toBeNull();
   });
 
-  it('cada arquivo candidato tem "Baixar arquivo", "Confirmar conferência" e "Recusar arquivo"', async () => {
+  it('cada arquivo candidato tem "Baixar arquivo", "Conferir e aprovar" e "Recusar arquivo"', async () => {
     api['get'].mockResolvedValue(longExit({ authorizationFiles: [file()] }));
     const fixture = await create();
     expect(actions(fixture)).toEqual([
       'Baixar arquivo',
-      'Confirmar conferência',
+      'Conferir e aprovar',
       'Recusar arquivo',
       'Rejeitar',
     ]);
@@ -248,21 +249,81 @@ describe('Detalhe da saída longa em passos', () => {
     expect(step(fixture).textContent).not.toContain('Aguardando o responsável');
   });
 
-  it('confirmar a conferência abre o diálogo atual e leva ao passo "Decisão", sem aprovar', async () => {
+  it('"Conferir e aprovar" grava a conferência e depois a aprovação, e leva ao passo "Saída"', async () => {
     api['get'].mockResolvedValue(longExit({ authorizationFiles: [file()] }));
-    api['confirmAuthorization'].mockResolvedValue(verified());
+    const conferred = verified();
+    api['confirmAuthorization'].mockResolvedValue(conferred);
+    api['decide'].mockResolvedValue(
+      afterConference({ status: 'APROVADA' }, { canDepart: true, canCancel: true }),
+    );
     const fixture = await create();
-    button(fixture, 'Confirmar conferência')!.click();
+    button(fixture, 'Conferir e aprovar')!.click();
     await fixture.whenStable();
     const data = reviewData();
-    expect(data.title).toBe('Conferir autorização recebida');
-    expect(data.requireConfirmation).toBe(true);
+    expect(data).toMatchObject({
+      title: 'Conferir a autorização e aprovar a saída',
+      action: 'Conferir e aprovar',
+      note: 'Aprovar não registra a saída; ela é registrada quando o residente se apresentar.',
+      requireConfirmation: true,
+      requireReason: false,
+      comment: true,
+    });
     expect(data.confirmationLabel).toContain('Declaro que conferi o responsável e o documento');
-    expect(api['decide']).not.toHaveBeenCalled();
-    expect(heading(fixture)).toBe('Decisão');
-    expect(fixture.nativeElement.querySelector('.op-exit-heading .status').textContent).toContain(
-      'Aguardando análise',
+    expect(data.lines.map((line) => line.label)).toContain('Retorno previsto');
+    // Sem divergência, o comentário opcional vai para a aprovação, não para a conferência.
+    expect(api['confirmAuthorization']).toHaveBeenCalledWith(
+      expect.anything(),
+      'arquivo-sintetico',
+      '',
     );
+    expect(api['decide']).toHaveBeenCalledWith(conferred, 'APPROVE', 'Justificativa sintética');
+    expect(api['confirmAuthorization'].mock.invocationCallOrder[0]).toBeLessThan(
+      api['decide'].mock.invocationCallOrder[0],
+    );
+    expect(step(fixture).textContent).toContain('Autorização conferida e saída aprovada.');
+    expect(heading(fixture)).toBe('Saída');
+    expect(step(fixture).textContent).toContain('Passo 2 de 3');
+    expect(actions(fixture)).toEqual(['Registrar saída']);
+  });
+
+  it('telefone divergente: a justificativa vai para a conferência, e a aprovação sai sem comentário', async () => {
+    api['get'].mockResolvedValue(
+      longExit({ authorizationFiles: [file({ senderDivergent: true })] }),
+    );
+    const conferred = verified();
+    api['confirmAuthorization'].mockResolvedValue(conferred);
+    api['decide'].mockResolvedValue(afterConference({ status: 'APROVADA' }));
+    const fixture = await create();
+    button(fixture, 'Conferir e aprovar')!.click();
+    await fixture.whenStable();
+    expect(reviewData()).toMatchObject({ requireReason: true, comment: false });
+    expect(reviewData().warning).toContain('telefone de origem é diferente');
+    expect(api['confirmAuthorization']).toHaveBeenCalledWith(
+      expect.anything(),
+      'arquivo-sintetico',
+      'Justificativa sintética',
+    );
+    expect(api['decide']).toHaveBeenCalledWith(conferred, 'APPROVE', '');
+  });
+
+  it('aprovação recusada depois da conferência: a autorização fica conferida e o passo explica', async () => {
+    api['get'].mockResolvedValue(longExit({ authorizationFiles: [file()] }));
+    api['confirmAuthorization'].mockResolvedValue(verified());
+    api['decide'].mockRejectedValue(
+      new OperationsApiError(409, 'guardian_not_eligible', 'O responsável não está mais elegível.'),
+    );
+    const fixture = await create();
+    const confirm = button(fixture, 'Conferir e aprovar')!;
+    confirm.focus();
+    confirm.click();
+    await fixture.whenStable();
+    expect(step(fixture).textContent).toContain(
+      'Autorização conferida, mas a saída não foi aprovada: O responsável não está mais elegível.',
+    );
+    expect(heading(fixture)).toBe('Autorização do responsável');
+    expect(step(fixture).textContent).toContain('Autorização conferida em');
+    expect(actions(fixture)).toEqual(['Aprovar saída', 'Rejeitar', 'Recarregar dados']);
+    expect(document.activeElement?.id).toBe('exit-step');
   });
 
   it('recusar o arquivo pede a justificativa e volta a aguardar o responsável', async () => {
@@ -326,10 +387,11 @@ describe('Detalhe da saída longa em passos', () => {
     expect(waiting.dataset.tone).toBe('warning');
   });
 
-  it('autorização conferida: passo "Decisão" com "Aprovar saída" e "Rejeitar" em vermelho', async () => {
+  it('conferida e sem decisão: o passo 1 mostra quem conferiu, "Aprovar saída" e "Rejeitar"', async () => {
     api['get'].mockResolvedValue(verified());
     const fixture = await create();
-    expect(heading(fixture)).toBe('Decisão');
+    expect(heading(fixture)).toBe('Autorização do responsável');
+    expect(step(fixture).textContent).toContain('Passo 1 de 3');
     expect(actions(fixture)).toEqual(['Aprovar saída', 'Rejeitar']);
     expect(button(fixture, 'Rejeitar')?.classList).toContain('btn-danger');
     expect(step(fixture).textContent).toContain('Autorização conferida em');
@@ -379,7 +441,7 @@ describe('Detalhe da saída longa em passos', () => {
     });
     expect(step(fixture).textContent).toContain('Aprovação registrada.');
     expect(heading(fixture)).toBe('Saída');
-    expect(step(fixture).textContent).toContain('Passo 3 de 4');
+    expect(step(fixture).textContent).toContain('Passo 2 de 3');
     expect(step(fixture).textContent).toContain(
       'Registre a saída quando o residente se apresentar.',
     );
@@ -409,7 +471,7 @@ describe('Detalhe da saída longa em passos', () => {
     );
     const fixture = await create();
     expect(heading(fixture)).toBe('Saída');
-    expect(step(fixture).textContent).toContain('Passo 3 de 4');
+    expect(step(fixture).textContent).toContain('Passo 2 de 3');
     expect(step(fixture).textContent).toContain('Saída marcada para 02/10/2026, 15:00.');
     expect(actions(fixture)).toEqual([]);
   });
@@ -459,7 +521,7 @@ describe('Detalhe da saída longa em passos', () => {
     it('mostra aos 15 s o arquivo que o responsável enviou, sem "Carregando"', async () => {
       const fixture = TestBed.createComponent(LongExitDetailComponent);
       await settle(fixture);
-      expect(button(fixture, 'Confirmar conferência')).toBeUndefined();
+      expect(button(fixture, 'Conferir e aprovar')).toBeUndefined();
       let loadingSeen = false;
       api['get'].mockImplementation(async () => {
         loadingSeen ||= fixture.componentInstance.loading();
@@ -467,7 +529,7 @@ describe('Detalhe da saída longa em passos', () => {
       });
       await settle(fixture, 15_000);
       expect(loadingSeen).toBe(false);
-      expect(button(fixture, 'Confirmar conferência')).toBeDefined();
+      expect(button(fixture, 'Conferir e aprovar')).toBeDefined();
     });
 
     it('não consulta com uma gravação em andamento', async () => {
