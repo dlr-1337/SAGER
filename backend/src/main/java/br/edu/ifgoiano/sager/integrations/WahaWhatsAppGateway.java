@@ -59,6 +59,19 @@ public final class WahaWhatsAppGateway implements WhatsAppGateway {
     }
 
     @Override
+    public void disconnectSession() {
+        try {
+            // Logging out while WORKING also removes the device from the phone's linked list.
+            http.json(uri("/api/sessions/" + session + "/logout"), "POST", null);
+        } catch (ProviderFailure failure) {
+            if (!"provider_not_found".equals(failure.code())) throw failure;
+            return;
+        }
+        // The logout restarts a running session from scratch; stop keeps it from asking for a QR.
+        http.json(uri("/api/sessions/" + session + "/stop"), "POST", null);
+    }
+
+    @Override
     public byte[] qr() {
         return http.bytes(
                 uri("/api/" + session + "/auth/qr?format=image"),

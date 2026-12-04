@@ -143,6 +143,29 @@ ON CONFLICT (created_by,idempotency_key) WHERE idempotency_key IS NOT NULL DO NO
     }
 
     /**
+     * The supervisor ended the pairing. The state stops now and the link instant is cleared, so the
+     * reconciliation halts and a later poll finds nothing left to audit; older events cannot
+     * reopen it.
+     */
+    @Transactional
+    public void recordDisconnect(UUID resource, String session) {
+        Instant now = now();
+        jdbc.update(
+                """
+INSERT INTO sager_whatsapp_session(provider,session,status,status_at,updated_at)
+VALUES (?,?,'STOPPED',?,?)
+ON CONFLICT(provider,session) DO UPDATE SET status='STOPPED',
+    status_at=GREATEST(sager_whatsapp_session.status_at,EXCLUDED.status_at),linked_at=NULL,
+    updated_at=EXCLUDED.updated_at,version=sager_whatsapp_session.version+1
+""",
+                PROVIDER,
+                session,
+                time(now),
+                time(now));
+        audit.record(AuditResource.WHATSAPP_SESSION, resource, AuditAction.END, 0, Set.of("ended"));
+    }
+
+    /**
      * RUNNING means the request may have reached the gateway: an expired lease comes back marked as
      * interrupted, never as a new attempt.
      */
