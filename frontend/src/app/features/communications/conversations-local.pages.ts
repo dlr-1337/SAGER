@@ -21,11 +21,12 @@ import {
   RouterLinkActive,
   RouterOutlet,
 } from '@angular/router';
-import { debounceTime } from 'rxjs';
+import { debounceTime, firstValueFrom } from 'rxjs';
 import { autoRefresh } from '../../core/auto-refresh';
 import { DemoSessionService } from '../../core/demo-session.service';
 import { AutoRefreshStatusComponent } from '../../shared/auto-refresh-status.component';
 import { PageHeaderComponent } from '../../shared/page-header.component';
+import { ReviewDialogService } from '../../shared/review-dialog.component';
 import { UnsavedForms, UnsavedFormDirective } from '../../shared/unsaved-form';
 import { GuardianApiService, GuardianRecord } from '../management/guardian-api.service';
 import { OperationsApiError } from '../operations/operations-local-api.service';
@@ -1531,11 +1532,26 @@ export class ConversationThreadComponent implements OnDestroy {
                 <dd>{{ current.canSend ? 'Disponível' : 'Indisponível' }}</dd>
               </div>
             </dl>
-            @if (canStart()) {
-              <button class="btn" type="button" [disabled]="busy()" (click)="start()">
-                <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
-                {{ busy() ? 'Iniciando…' : 'Iniciar sessão' }}
-              </button>
+            @if (canStart() || canDisconnect()) {
+              <div class="conv-session-actions">
+                @if (canStart()) {
+                  <button class="btn" type="button" [disabled]="busy()" (click)="start()">
+                    <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                    {{ busy() ? 'Iniciando…' : 'Iniciar sessão' }}
+                  </button>
+                }
+                @if (canDisconnect()) {
+                  <button
+                    class="btn-danger"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="disconnect()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">link_off</span>
+                    {{ busy() ? 'Aguarde…' : 'Desconectar' }}
+                  </button>
+                }
+              </div>
             }
           </section>
           @if (showQr()) {
@@ -1575,10 +1591,6 @@ export class ConversationThreadComponent implements OnDestroy {
               </div>
             </section>
           }
-          <p class="field-hint">
-            O SAGER não desvincula o número. Para desvincular, use o celular: WhatsApp, Aparelhos
-            conectados.
-          </p>
         } @else if (!error()) {
           <p class="conv-placeholder" role="status">Consultando a conexão…</p>
         } @else {
@@ -1591,6 +1603,7 @@ export class ConversationThreadComponent implements OnDestroy {
 export class ConversationConnectionPage {
   readonly demo = inject(DemoSessionService);
   private readonly api = inject(ConversationsApiService);
+  private readonly dialogs = inject(ReviewDialogService);
   readonly session = signal<SessionView | null>(null);
   readonly error = signal('');
   readonly busy = signal(false);
@@ -1616,6 +1629,11 @@ export class ConversationConnectionPage {
       current === 'FAILED' ||
       (!!current && !Object.hasOwn(sessionStates, current))
     );
+  });
+  // A pairing left waiting for its QR can be stopped too; only a stopped session has nothing to end.
+  readonly canDisconnect = computed(() => {
+    const current = this.session();
+    return !!current?.available && current.status !== 'STOPPED' && current.status !== 'DISABLED';
   });
   // Each QR read is audited: fetched only with this screen visible and the session waiting for it.
   readonly showQr = computed(() => {
@@ -1647,6 +1665,30 @@ export class ConversationConnectionPage {
       this.session.set(await this.api.startSession());
     } catch (error) {
       this.error.set(failure(error, 'Não foi possível iniciar a sessão. Tente novamente.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  /** Coming back needs the residence phone to read a new QR, so the supervisor confirms first. */
+  async disconnect(): Promise<void> {
+    const confirmed = await firstValueFrom(
+      this.dialogs.open({
+        title: 'Desconectar o WhatsApp?',
+        summary:
+          'O número sai dos aparelhos conectados e o SAGER para de enviar e receber mensagens.',
+        warning:
+          'Para conectar de novo, alguém precisa ler um novo QR Code com o celular da residência. As conversas gravadas continuam.',
+        confirmLabel: 'Desconectar',
+        danger: true,
+      }),
+    );
+    if (!confirmed) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      this.session.set(await this.api.disconnectSession());
+    } catch (error) {
+      this.error.set(failure(error, 'Não foi possível desconectar. Tente novamente.'));
     } finally {
       this.busy.set(false);
     }

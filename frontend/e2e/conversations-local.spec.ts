@@ -247,6 +247,7 @@ async function mockApi(page: Page, role = 'supervisor') {
     starts: [] as unknown[],
     startFailure: null as null | { status: number; code: string; message: string },
     sessionStarts: 0,
+    disconnects: [] as (string | null)[],
     qrReads: 0,
     qrAvailable: true,
     exits: [
@@ -314,6 +315,17 @@ async function mockApi(page: Page, role = 'supervisor') {
     if (rest === '/sessao/inicio') {
       state.sessionStarts++;
       state.session = { ...state.session, status: 'STARTING' };
+      return ok(state.session);
+    }
+    if (rest === '/sessao/desconexao' && method === 'POST') {
+      state.disconnects.push(request.headers()['x-csrf-token'] ?? null);
+      state.session = {
+        ...state.session,
+        status: 'STOPPED',
+        linkedAt: null,
+        canSend: false,
+        unavailableReason: 'session_not_ready',
+      };
       return ok(state.session);
     }
     if (rest === '/sessao/qr') {
@@ -818,6 +830,37 @@ test.describe('desktop', () => {
     };
     await expect(page.getByText('A situação abaixo é a última conhecida')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Leia o QR Code' })).toHaveCount(0);
+  });
+
+  test('"Desconectar" pede confirmação, para a sessão e mantém as conversas', async ({ page }) => {
+    const state = await mockApi(page);
+    await page.goto('/conversas/conexao');
+    await expect(page.getByRole('status').filter({ hasText: 'Conectado' })).toBeVisible();
+    await expect(page.getByText('O SAGER não desvincula o número')).toHaveCount(0);
+    const disconnect = page.getByRole('button', { name: 'Desconectar' });
+
+    await disconnect.click();
+    let dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('heading', { name: 'Desconectar o WhatsApp?' })).toBeVisible();
+    await expect(dialog).toContainText('As conversas gravadas continuam.');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(state.disconnects).toHaveLength(0);
+
+    await disconnect.click();
+    dialog = page.getByRole('alertdialog');
+    await dialog.getByRole('button', { name: 'Desconectar' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Parado' })).toBeVisible();
+    expect(state.disconnects).toEqual(['synthetic-csrf']);
+    await expect(page.getByRole('button', { name: 'Desconectar' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Iniciar sessão' })).toBeVisible();
+    await expect(
+      page.locator('.conv-session-facts div').filter({ hasText: 'Vinculado em' }),
+    ).toContainText('Sem registro');
+    await axe(page);
+
+    await page.goto('/conversas');
+    await expect(page.getByText('Maria Sintética').first()).toBeVisible();
   });
 
   test('só o supervisor acessa as telas e vê o item de menu', async ({ page }) => {
