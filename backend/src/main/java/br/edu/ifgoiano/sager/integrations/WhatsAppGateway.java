@@ -21,6 +21,11 @@ public interface WhatsAppGateway {
         throw disabled();
     }
 
+    /** Leaves the account and stops: a new link needs a new QR. */
+    default void disconnectSession() {
+        throw disabled();
+    }
+
     /** Returns the chat that really exists for the digits, resolving the ninth-digit variation. */
     default String resolveRecipient(String phoneDigits) {
         throw disabled();

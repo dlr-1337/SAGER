@@ -103,6 +103,7 @@ class ConversationGatewayDisabledIntegrationTest {
             assertUnavailable(
                     post(c, "/api/v1/conversas", "{\"guardianId\":\"" + UUID.randomUUID() + "\"}", null));
             assertUnavailable(post(c, "/api/v1/conversas/sessao/inicio", "{}", null));
+            assertUnavailable(post(c, "/api/v1/conversas/sessao/desconexao", "{}", null));
             assertUnavailable(get(c, "/api/v1/conversas/sessao/qr"));
             assertThat(
                             jdbc.queryForObject(
