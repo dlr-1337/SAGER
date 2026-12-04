@@ -624,7 +624,8 @@
   gap: 8px;
   margin-top: 16px;
 }
-.op-exit-actions .op-actions > :nth-child(n + 3) {
+.op-exit-actions .op-actions > :nth-child(n + 3),
+.op-exit-actions .op-actions > :only-child {
   grid-column: 1 / -1;
 }
 .op-exit-actions .op-actions :is(.btn, .btn-danger),

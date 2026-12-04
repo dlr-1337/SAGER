@@ -775,6 +775,24 @@ test('residente pede para agora, vê "Pedido enviado" uma vez, edita e consulta 
   await expect(page.getByText('Pedido salvo.', { exact: true })).toHaveCount(0);
 });
 
+test('no celular, "Cancelar pedido" do residente ocupa a largura toda, como "Mudar pedido"', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await mockApi(page, { role: 'residente' });
+  await page.goto('/saidas');
+  await page.getByRole('link', { name: 'Pedir saída curta' }).click();
+  await page.getByLabel('Por que você quer sair?').fill('Buscar material escolar');
+  await page.getByRole('button', { name: 'Enviar pedido' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Entendi' }).click();
+  const change = await page.getByRole('link', { name: 'Mudar pedido' }).boundingBox();
+  const cancel = await page
+    .getByRole('button', { name: 'Cancelar pedido', exact: true })
+    .boundingBox();
+  expect(cancel!.width).toBeCloseTo(change!.width, 0);
+  expect(cancel!.height).toBeLessThanOrEqual(change!.height);
+});
+
 test('pedido de saída curta não pergunta o horário e não é feito sem alocação', async ({
   page,
 }) => {
