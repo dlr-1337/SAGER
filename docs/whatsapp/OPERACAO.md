@@ -87,6 +87,10 @@ O gateway é opcional: se ele não subir, o SAGER continua no ar, mostrando o Wh
 
 O QR equivale à posse da conta: não o fotografe nem o compartilhe. A leitura fica registrada na auditoria.
 
+### Desconectar
+
+Em **Conversas > Conexão do WhatsApp**, **Desconectar** tira o SAGER dos aparelhos conectados do celular e para a sessão. Depois disso, o SAGER não envia, não recebe e não busca mensagens até alguém ler um novo QR. As conversas e os arquivos já gravados continuam. A desconexão fica registrada na auditoria com o nome do supervisor. Se o celular estiver sem internet, confira depois em **Aparelhos conectados** se o SAGER saiu da lista.
+
 ### Passkey
 
 Se aparecer **Chave de acesso necessária** ou **Confirmação da chave de acesso**, o dono do número precisa concluir o pedido no celular. Isso não se resolve pelo SAGER. A tela atualiza sozinha.
