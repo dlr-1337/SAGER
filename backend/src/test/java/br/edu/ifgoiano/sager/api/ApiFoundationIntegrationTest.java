@@ -233,7 +233,8 @@ class ApiFoundationIntegrationTest {
                     "/api/v1/conversas/{id}/leitura", "/api/v1/conversas/{id}/mensagens",
                     "/api/v1/conversas/{id}/saidas-abertas", "/api/v1/conversas/mensagens/{id}/midia",
                     "/api/v1/conversas/mensagens/{id}/vinculo", "/api/v1/conversas/sessao",
-                    "/api/v1/conversas/sessao/inicio", "/api/v1/conversas/sessao/qr")) {
+                    "/api/v1/conversas/sessao/inicio", "/api/v1/conversas/sessao/desconexao",
+                    "/api/v1/conversas/sessao/qr")) {
                 assertThat(paths.has(path)).as(path).isTrue();
             }
             JsonNode send = paths.path("/api/v1/conversas/{id}/mensagens").path("post");

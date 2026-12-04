@@ -147,6 +147,11 @@ public class ConversationController {
         return ok(service.startSession());
     }
 
+    @PostMapping("/sessao/desconexao")
+    public ResponseEntity<SessionView> disconnectSession() {
+        return ok(service.disconnectSession());
+    }
+
     @GetMapping("/sessao/qr")
     public ResponseEntity<byte[]> qr() {
         return file(

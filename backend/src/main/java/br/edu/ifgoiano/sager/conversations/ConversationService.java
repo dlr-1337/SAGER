@@ -269,6 +269,22 @@ public class ConversationService {
         return sessionView();
     }
 
+    /**
+     * Ends the pairing: nothing is sent, received or reconciled until a new QR is read. Only a
+     * disconnect the gateway accepted is recorded, so a failure leaves no audit behind.
+     */
+    public SessionView disconnectSession() {
+        actors.supervisor();
+        if (!whatsapp.available()) throw unavailable("gateway_disabled");
+        try {
+            whatsapp.disconnectSession();
+        } catch (ProviderFailure failure) {
+            throw unavailable("gateway_unreachable");
+        }
+        transactions.recordDisconnect(sessionResource(), properties.whatsappSession());
+        return sessionView();
+    }
+
     /** Showing the QR hands over the account, so the attempt is audited before it is released. */
     public byte[] qr() {
         actors.supervisor();
