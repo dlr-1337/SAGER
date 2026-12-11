@@ -8,11 +8,8 @@
 # Angular cache created from the repository root
 /.angular/
 
-# Temporary image preparation and Impeccable build output
+# Temporary image preparation
 /assets/plates/
-/.impeccable/build/*
-!/.impeccable/build/spec.json
-/.impeccable/reviews/
 
 # Operator configuration, credentials and generated recovery data
 /infra/production/.env
@@ -28,10 +25,10 @@ __pycache__/
 /.env.local
 /backups/
 
-# Local agent settings and worktrees
-/.claude/settings.local.json
-/.claude/worktrees/
-/.claude/noite/
+# Local tool configuration, kept outside the repository
+/.agents/
+/.claude/
+/.impeccable/
 
 # Local CI logs (./sager ci)
 /.ci/
