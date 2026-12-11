@@ -26,14 +26,14 @@ Num clone novo, `npx @fission-ai/openspec@2.0.0 update` gera as skills. O `AGENT
 
 ### D3. Direção visual só em `PRODUCT.md` e `DESIGN.md`
 
-A medida do canvas citada no `DESIGN.md` já está resumida no próprio texto (fontes, espaçamentos, raios). O caminho `.impeccable/build/spec.json` sai, e a frase passa a dizer que a composição foi medida a partir do canvas.
+A medida do canvas citada no `DESIGN.md` já está resumida no próprio texto (fontes, espaçamentos, raios). O caminho `.impeccable/build/spec.json` sai, e a frase passa a dizer que a composição foi medida a partir do canvas. As 3 maquetes que o texto linka (Início B, saída longa e avisos no celular) vão para `docs/design/`, com os mesmos nomes; a quarta maquete e o arquivo de metadados ficam só na pasta local.
 
 *Rejeitada:* manter o caminho no texto. Seria um link para um arquivo que não está no repositório.
 
 ## Risks / Trade-offs
 
 - [Duas máquinas com versões diferentes das skills] → As skills vêm da versão fixa do OpenSpec (2.0.0), a mesma do CI.
-- [Um clone novo sem as maquetes de `.impeccable/mocks/`] → As telas aprovadas estão no canvas citado no `DESIGN.md` e no próprio sistema.
+- [Links do `DESIGN.md` quebrados num clone novo] → As 3 maquetes citadas passam para `docs/design/` (D3).
 
 ## Decisões pendentes
 

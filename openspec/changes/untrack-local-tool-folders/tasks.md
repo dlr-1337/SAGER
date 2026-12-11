@@ -7,8 +7,8 @@
 ## 2. Documentação
 
 - [ ] 2.1 Em `AGENTS.md`, tirar `.impeccable/config.json` das fontes da direção visual e dizer que as skills do OpenSpec são locais, geradas com `openspec update` (decisão D2). Verificar: `git grep -n -E '\.agents|\.claude|\.impeccable' -- AGENTS.md` só acha a frase das skills locais.
-- [ ] 2.2 Em `DESIGN.md`, trocar o caminho `.impeccable/build/spec.json` pela medida a partir do canvas (decisão D3). Verificar: `git grep -n '\.impeccable' -- '*.md' ':!openspec'` só acha a pasta de capturas ignorada em `docs/OPERACAO.md`.
+- [ ] 2.2 Copiar `inicio-b.png`, `saida-detalhe.png` e `avisos-mobile.png` para `docs/design/`, apontar os links do `DESIGN.md` para lá e trocar o caminho `.impeccable/build/spec.json` pela medida a partir do canvas (decisão D3). Verificar: os 3 links do `DESIGN.md` abrem arquivos versionados e `git grep -n '\.impeccable' -- '*.md' ':!openspec'` só acha a pasta de capturas ignorada, em `DESIGN.md` e `docs/OPERACAO.md`.
 
 ## 3. Validação
 
-- [ ] 3.1 Verificar: `npx -y @fission-ai/openspec@2.0.0 validate untrack-local-tool-folders --strict` passa e `git diff --cached --stat` lista só as três pastas, `.gitignore`, `AGENTS.md`, `DESIGN.md` e esta change.
+- [ ] 3.1 Verificar: `npx -y @fission-ai/openspec@2.0.0 validate untrack-local-tool-folders --strict` passa e `git diff --stat main` lista só as três pastas, `.gitignore`, `AGENTS.md`, `DESIGN.md`, `docs/design/` e esta change.
